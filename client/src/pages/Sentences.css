@@ -168,7 +168,7 @@
 
 .sentences-result--correct {
   background: rgba(6, 167, 125, 0.18);
-  border: 2px solid #06a77d;
+  border: 2px solid #0a4a38;
 }
 
 .sentences-result--incorrect {
@@ -182,7 +182,7 @@
 }
 
 .sentences-result--correct .sentences-verdict {
-  color: #06a77d;
+  color: #0a4a38;
 }
 
 .sentences-result--incorrect .sentences-verdict {
@@ -200,6 +200,16 @@
 .sentences-corrected p,
 .sentences-feedback p {
   margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  color: #1a1a2e;
+}
+
+.sentences-examples ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.sentences-examples li {
   font-size: 0.95rem;
   color: #1a1a2e;
 }

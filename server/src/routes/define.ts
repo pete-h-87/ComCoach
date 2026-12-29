@@ -62,6 +62,89 @@ defineRouter.post("/define", async (req, res) => {
   }
 });
 
+const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "other"];
+const FORM_FIELDS = [
+  "gender",
+  "indefiniteSingular",
+  "definiteSingular",
+  "indefinitePlural",
+  "definitePlural",
+  "infinitive",
+  "present",
+  "preterite",
+  "presentPerfect",
+  "masculine",
+  "feminine",
+  "neuter",
+  "plural",
+  "definite",
+];
+
+// Lists the inflected forms of a Norwegian word using Gemini.
+// Body: { word: string, definition?: string }
+// Returns: { partOfSpeech: "noun" | "verb" | "adjective" | "other", forms: Record<string, string> }
+// Forms that don't apply to the word are left out.
+defineRouter.post("/forms", async (req, res) => {
+  const { word, definition } = req.body ?? {};
+  if (typeof word !== "string" || !word.trim()) {
+    return res.status(400).json({ error: "word required" });
+  }
+  if (!isGeminiConfigured()) {
+    return res.status(500).json({ error: "GEMINI_API_KEY not configured" });
+  }
+
+  const prompt = [
+    `Norwegian (Bokmål) word: "${word.trim()}"`,
+    typeof definition === "string" && definition.trim()
+      ? `Meaning it is used with: "${definition.trim()}"`
+      : `(no meaning provided)`,
+    ``,
+    `The word may already be inflected. Find its dictionary form, then return JSON with its standard Bokmål forms.`,
+    `- "partOfSpeech": "noun", "verb", "adjective" or "other". Use "other" for multi-word phrases and all other word classes.`,
+    `Fill in only the fields for that part of speech, and use an empty string for every other field and for any form that does not exist (e.g. the plural of an uncountable noun).`,
+    `- Noun: "gender" is "en", "ei" or "et"; use "en/ei" if both are accepted. "indefiniteSingular" with article (en bil), "definiteSingular" (bilen), "indefinitePlural" (biler), "definitePlural" (bilene).`,
+    `- Verb: "infinitive" with å (å spise), "present" (spiser), "preterite" (spiste), "presentPerfect" with har (har spist).`,
+    `- Adjective, as it appears before a noun, without the noun or article: "masculine" (stor), "feminine" (stor), "neuter" (stort), "plural" (store), "definite" (store).`,
+    `Give only the forms themselves, with no explanations. Separate accepted variants with " / ".`,
+  ].join("\n");
+
+  try {
+    const result = await callGeminiWithRetry({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            partOfSpeech: { type: "STRING", enum: PARTS_OF_SPEECH },
+            ...Object.fromEntries(FORM_FIELDS.map((f) => [f, { type: "STRING" }])),
+          },
+          required: ["partOfSpeech", ...FORM_FIELDS],
+        },
+        temperature: 0,
+      },
+    });
+
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    const parsed = JSON.parse(result.text);
+    const partOfSpeech = PARTS_OF_SPEECH.includes(parsed.partOfSpeech)
+      ? parsed.partOfSpeech
+      : "other";
+    const forms: Record<string, string> = {};
+    for (const field of FORM_FIELDS) {
+      const value = String(parsed[field] ?? "").trim();
+      if (value) forms[field] = value;
+    }
+    return res.json({ partOfSpeech, forms });
+  } catch (e) {
+    console.error("Forms route error:", e);
+    return res.status(500).json({ error: "forms lookup failed" });
+  }
+});
+
 // Generates a very short topic descriptor for a chunk of text using Gemini.
 // Body: { text: string }
 // Returns: { theme: string }

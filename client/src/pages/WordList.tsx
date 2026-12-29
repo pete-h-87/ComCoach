@@ -15,6 +15,27 @@ const TEXT = {
     showEnglish: "Show English",
     fromSession: "From session:",
     practice: "Practice →",
+    formsLoading: "Looking up forms…",
+    formsFailed: "Couldn't load word forms.",
+    noForms: "No inflected forms.",
+    retry: "Retry",
+    partsOfSpeech: { noun: "Noun", verb: "Verb", adjective: "Adjective", other: "" },
+    formLabels: {
+      gender: "Gender",
+      indefiniteSingular: "Singular, indefinite (ubestemt)",
+      definiteSingular: "Singular, definite (bestemt)",
+      indefinitePlural: "Plural, indefinite (ubestemt)",
+      definitePlural: "Plural, definite (bestemt)",
+      infinitive: "Infinitive",
+      present: "Present",
+      preterite: "Past",
+      presentPerfect: "Present perfect",
+      masculine: "Masculine (en)",
+      feminine: "Feminine (ei)",
+      neuter: "Neuter (et)",
+      plural: "Plural",
+      definite: "Definite (bestemt)",
+    },
   },
   no: {
     title: "Min ordliste",
@@ -26,6 +47,27 @@ const TEXT = {
     showEnglish: "Vis engelsk",
     fromSession: "Fra økt:",
     practice: "Øv →",
+    formsLoading: "Slår opp bøyning…",
+    formsFailed: "Kunne ikke laste bøyningen.",
+    noForms: "Ingen bøyningsformer.",
+    retry: "Prøv igjen",
+    partsOfSpeech: { noun: "Substantiv", verb: "Verb", adjective: "Adjektiv", other: "" },
+    formLabels: {
+      gender: "Kjønn",
+      indefiniteSingular: "Entall, ubestemt",
+      definiteSingular: "Entall, bestemt",
+      indefinitePlural: "Flertall, ubestemt",
+      definitePlural: "Flertall, bestemt",
+      infinitive: "Infinitiv",
+      present: "Presens",
+      preterite: "Preteritum",
+      presentPerfect: "Presens perfektum",
+      masculine: "Hankjønn (en)",
+      feminine: "Hunkjønn (ei)",
+      neuter: "Intetkjønn (et)",
+      plural: "Flertall",
+      definite: "Bestemt",
+    },
   },
 };
 
@@ -38,6 +80,28 @@ interface SavedWord {
   sessionTheme: string | null;
   createdAt: string;
 }
+
+type FormKey = keyof (typeof TEXT)["en"]["formLabels"];
+type PartOfSpeech = "noun" | "verb" | "adjective" | "other";
+
+interface WordForms {
+  partOfSpeech: PartOfSpeech;
+  forms: Partial<Record<FormKey, string>>;
+}
+
+// Which forms to show for each part of speech, in display order.
+const FORM_ROWS: Record<PartOfSpeech, FormKey[]> = {
+  noun: [
+    "gender",
+    "indefiniteSingular",
+    "definiteSingular",
+    "indefinitePlural",
+    "definitePlural",
+  ],
+  verb: ["infinitive", "present", "preterite", "presentPerfect"],
+  adjective: ["masculine", "feminine", "neuter", "plural", "definite"],
+  other: [],
+};
 
 const ANNOTATION_COLORS = [
   "#e63946",
@@ -66,6 +130,10 @@ export default function WordList() {
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
   const [showEnglish, setShowEnglish] = useState(false);
+  // Forms by word id, kept so reopening a word doesn't repeat the AI call.
+  const [formsById, setFormsById] = useState<
+    Record<number, WordForms | "loading" | "failed">
+  >({});
 
   useEffect(() => {
     fetch("/api/words")
@@ -77,9 +145,56 @@ export default function WordList() {
       .catch(() => setStatus("failed"));
   }, []);
 
+  const loadForms = (w: SavedWord) => {
+    const existing = formsById[w.id];
+    if (existing && existing !== "failed") return;
+    setFormsById((prev) => ({ ...prev, [w.id]: "loading" }));
+    fetch("/api/forms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ word: w.word, definition: w.definitionNo }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((data: WordForms) => setFormsById((prev) => ({ ...prev, [w.id]: data })))
+      .catch(() => setFormsById((prev) => ({ ...prev, [w.id]: "failed" })));
+  };
+
   const openWord = (w: SavedWord) => {
     setActiveWord(w);
     setShowEnglish(false);
+    loadForms(w);
+  };
+
+  const renderForms = (w: SavedWord) => {
+    const entry = formsById[w.id];
+    if (!entry || entry === "loading") {
+      return <p className="word-forms-note">{t.formsLoading}</p>;
+    }
+    if (entry === "failed") {
+      return (
+        <p className="word-forms-note">
+          {t.formsFailed}{" "}
+          <button className="word-forms-retry" onClick={() => loadForms(w)}>
+            {t.retry}
+          </button>
+        </p>
+      );
+    }
+    const rows = FORM_ROWS[entry.partOfSpeech].filter((key) => entry.forms[key]);
+    if (rows.length === 0) return <p className="word-forms-note">{t.noForms}</p>;
+    return (
+      <table className="word-forms-table">
+        <caption>{t.partsOfSpeech[entry.partOfSpeech]}</caption>
+        <tbody>
+          {rows.map((key) => (
+            <tr key={key}>
+              <th scope="row">{t.formLabels[key]}</th>
+              <td lang="no">{entry.forms[key]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
   };
 
   return (
@@ -140,6 +255,7 @@ export default function WordList() {
             <div className="annotation-body">
               {showEnglish ? activeWord.definitionEn : activeWord.definitionNo}
             </div>
+            <div className="word-forms">{renderForms(activeWord)}</div>
             <button
               className="word-popup-practice"
               onClick={() => navigate("/sentences", { state: { word: activeWord.word } })}

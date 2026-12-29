@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { LangProvider } from '../lib/lang';
 import WordList from './WordList';
@@ -63,6 +63,57 @@ describe('WordList', () => {
     await waitFor(() => {
       expect(screen.getByText('hund')).toBeInTheDocument();
       expect(screen.getByText('katt')).toBeInTheDocument();
+    });
+  });
+
+  describe('word forms', () => {
+    const hund = { id: 1, word: 'hund', definitionNo: 'et dyr', definitionEn: 'dog', sessionId: 1, sessionTheme: 'Animals', createdAt: '2025-03-01T00:00:00Z' };
+
+    function mockForms(formsResponse: () => unknown) {
+      const mock = vi.fn((url: string) =>
+        Promise.resolve(
+          url === '/api/forms'
+            ? formsResponse()
+            : { ok: true, json: () => Promise.resolve({ words: [hund] }) }
+        )
+      );
+      globalThis.fetch = mock as unknown as typeof fetch;
+      return () => mock.mock.calls.filter(([url]) => url === '/api/forms').length;
+    }
+
+    const hundForms = {
+      ok: true,
+      json: () => Promise.resolve({
+        partOfSpeech: 'noun',
+        forms: { gender: 'en', indefiniteSingular: 'en hund', definiteSingular: 'hunden', indefinitePlural: 'hunder', definitePlural: 'hundene' },
+      }),
+    };
+
+    it('shows forms when a word is opened and does not refetch on reopen', async () => {
+      const formsCalls = mockForms(() => hundForms);
+      renderWordList();
+      const chip = await screen.findByRole('button', { name: 'hund' });
+      fireEvent.click(chip);
+      expect(await screen.findByText('hundene')).toBeInTheDocument();
+      expect(screen.getByText('Gender')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '×' }));
+      fireEvent.click(chip);
+      expect(screen.getByText('hundene')).toBeInTheDocument();
+      expect(formsCalls()).toBe(1);
+    });
+
+    it('keeps the definition and allows a retry when the lookup fails', async () => {
+      let fail = true;
+      mockForms(() => (fail ? { ok: false, status: 503 } : hundForms));
+      renderWordList();
+      fireEvent.click(await screen.findByRole('button', { name: 'hund' }));
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.getByText('et dyr')).toBeInTheDocument();
+
+      fail = false;
+      fireEvent.click(retry);
+      expect(await screen.findByText('hunden')).toBeInTheDocument();
     });
   });
 

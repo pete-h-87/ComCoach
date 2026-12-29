@@ -29,6 +29,7 @@ sentencesRouter.post("/check", async (req, res) => {
     `- "correct": boolean — true if the sentence is grammatically correct and uses the word appropriately`,
     `- "correctedSentence": if there are errors, provide the corrected version in Norwegian. If already correct, return the original sentence unchanged.`,
     `- "feedback": 1-2 sentences of feedback in English. Explain what was wrong or praise what was done well. Be encouraging but honest. Max 30 words.`,
+    `- "exampleSentences": if the sentence is incorrect, provide exactly 3 example Norwegian sentences that correctly use "${word}". If the sentence is correct, return an empty array.`,
   ].join("\n");
 
   try {
@@ -42,8 +43,12 @@ sentencesRouter.post("/check", async (req, res) => {
             correct: { type: "BOOLEAN" },
             correctedSentence: { type: "STRING" },
             feedback: { type: "STRING" },
+            exampleSentences: {
+              type: "ARRAY",
+              items: { type: "STRING" },
+            },
           },
-          required: ["correct", "correctedSentence", "feedback"],
+          required: ["correct", "correctedSentence", "feedback", "exampleSentences"],
         },
         temperature: 0.2,
       },
@@ -58,6 +63,9 @@ sentencesRouter.post("/check", async (req, res) => {
       correct: !!parsed.correct,
       correctedSentence: String(parsed.correctedSentence ?? "").trim(),
       feedback: String(parsed.feedback ?? "").trim(),
+      exampleSentences: Array.isArray(parsed.exampleSentences)
+        ? parsed.exampleSentences.map((s: unknown) => String(s).trim())
+        : [],
     });
   } catch (e) {
     console.error("Sentence check error:", e);

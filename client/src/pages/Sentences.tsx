@@ -17,6 +17,8 @@ const TEXT = {
     incorrect: "Not quite",
     correctedLabel: "Corrected",
     feedbackLabel: "Feedback",
+    examplesLabel: "Example sentences",
+    tryAgain: "Try Again",
     tryAnother: "Try Another Sentence",
     changeWord: "Change Word",
     failed: "Check failed. Try again.",
@@ -38,6 +40,8 @@ const TEXT = {
     incorrect: "Ikke helt",
     correctedLabel: "Korrigert",
     feedbackLabel: "Tilbakemelding",
+    examplesLabel: "Eksempelsetninger",
+    tryAgain: "Prøv igjen",
     tryAnother: "Prøv en annen setning",
     changeWord: "Bytt ord",
     failed: "Sjekk mislyktes. Prøv igjen.",
@@ -52,6 +56,7 @@ interface CheckResult {
   correct: boolean;
   correctedSentence: string;
   feedback: string;
+  exampleSentences: string[];
 }
 
 export default function Sentences() {
@@ -212,9 +217,25 @@ export default function Sentences() {
               <p>{result.feedback}</p>
             </div>
 
+            {!result.correct && result.exampleSentences.length > 0 && (
+              <div className="sentences-examples">
+                <span className="sentences-result-label">
+                  {t.examplesLabel}:
+                </span>
+                <ul>
+                  {result.exampleSentences.map((example, i) => (
+                    <li key={i}>{example}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div className="sentences-actions">
-              <button className="sentences-submit" onClick={resetSentence}>
-                {t.tryAnother}
+              <button
+                className="sentences-submit sentences-submit--secondary"
+                onClick={resetSentence}
+              >
+                {result.correct ? t.tryAnother : t.tryAgain}
               </button>
               <button
                 className="sentences-submit sentences-submit--secondary"
